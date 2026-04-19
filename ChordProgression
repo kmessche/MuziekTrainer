@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tussendominant Ultra 100</title>
+    <style>
+        :root { --primary: #0a84ff; --success: #34c759; --error: #ff3b30; --bg: #121212; --card: #1e1e1e; }
+        body { font-family: -apple-system, sans-serif; background: var(--bg); color: white; text-align: center; padding: 10px; margin: 0; }
+        .container { max-width: 950px; margin: 10px auto; background: var(--card); padding: 25px; border-radius: 24px; border: 1px solid #333; }
+        .scoreboard { display: flex; justify-content: center; gap: 30px; margin-bottom: 20px; background: #2c2c2e; padding: 15px; border-radius: 18px; }
+        .score-item { display: flex; flex-direction: column; }
+        .score-val { font-size: 1.8rem; font-weight: bold; color: var(--primary); }
+        .score-label { font-size: 0.75rem; text-transform: uppercase; color: #888; letter-spacing: 1px; }
+        select { background: #2c2c2e; color: white; padding: 14px; border-radius: 12px; margin-bottom: 15px; border: 1px solid #444; width: 100%; font-size: 1rem; cursor: pointer; }
+        #player-container { margin-bottom: 15px; border-radius: 16px; overflow: hidden; position: relative; background: #000; width: 100%; max-width: 640px; margin-left: auto; margin-right: auto; }
+        .lyrics { font-size: 1.15rem; margin: 25px 0; line-height: 2.5; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+        .word { padding: 2px 7px; cursor: pointer; border-radius: 6px; transition: 0.2s; color: #ccc; }
+        .word:hover { background: #3a3a3c; color: white; }
+        .correct { background: var(--success) !important; color: white !important; font-weight: bold; transform: scale(1.1); }
+        .wrong { background: var(--error) !important; color: white !important; }
+        button { background: var(--primary); color: white; border: none; padding: 16px 35px; border-radius: 40px; font-size: 1.1rem; font-weight: 600; cursor: pointer; transition: 0.3s; }
+        #status { min-height: 50px; margin-top: 15px; font-weight: 600; font-size: 1.1rem; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="scoreboard">
+        <div class="score-item"><span class="score-val" id="current-streak">0</span><span class="score-label">Streak</span></div>
+        <div class="score-item"><span class="score-val" id="best-streak">0</span><span class="score-label">Beste</span></div>
+    </div>
+    <select id="songSelector" onchange="loadSong()"><option value="">-- Kies een van de 100 nummers --</option></select>
+    <div id="player-container"><div id="player"></div></div>
+    <div id="game-controls" style="display:none;">
+        <button onclick="playAtFragment()">🔊 Start Fragment</button>
+        <div class="lyrics" id="lyrics-box"></div>
+        <div id="status"></div>
+    </div>
+</div>
+
+<script>
+    let streak = 0, bestStreak = localStorage.getItem('bestStreak100') || 0;
+    document.getElementById('best-streak').innerText = bestStreak;
+    
+    // --- DATA INJECTIE ---
+    const songs = [
+        { title: "Oasis - Don't Look Back In Anger", id: "r8OipmKFDeM", start: 74, lyrics: "slip inside the eye of your mind don't you know you might find a better place to play you said that you'd never been all the things that you've seen", target: 15, info: "V/vi (E7)" },
+        { title: "The Beatles - Yesterday", id: "N6O_XF6_oBc", start: 0, lyrics: "yesterday all my troubles seemed so far away now it looks as though they're here to stay oh i believe in yesterday suddenly i'm not half the man i used", target: 5, info: "V/ii (B7)" },
+        { title: "Queen - Don't Stop Me Now", id: "HgzGwKwLmgM", start: 10, lyrics: "i'm a racing car passing by like lady godiva i'm gonna go go go there's no stopping me i'm burning through the sky yeah two hundred degrees that's why they", target: 7, info: "V/vi (D7)" },
+        { title: "Billie Eilish - Bad Guy", id: "DyDfgMOUjCI", start: 37, lyrics: "i'm the bad guy duh i'm that bad type make your mama sad type make your girlfriend mad tight might seduce your dad type i'm the bad guy duh i'm", target: 9, info: "V/V (B7)" },
+        { title: "Elton John - Rocket Man", id: "DtVBCG6ThDk", start: 38, lyrics: "it's lonely out in space on such a timeless flight and i'm gonna be high as a kite by then i miss the earth so much i miss my wife", target: 14, info: "V/iv (C7)" },
+        { title: "The Beach Boys - God Only Knows", id: "A0pL79dQbt4", start: 8, lyrics: "i may not always love you but long as there are stars above you you never need to doubt it i'll make you so sure about it god only knows", target: 3, info: "V/V (A7)" },
+        { title: "Radiohead - Creep", id: "XFkzRNyygfk", start: 33, lyrics: "i don't care if it hurts i wanna have control i want a perfect body i want a perfect soul i want you to notice when i'm not around you're", target: 11, info: "V/iv (B)" },
+        { title: "Amy Winehouse - Love Is A Losing Game", id: "nMO5Ko_77Hk", start: 8, lyrics: "for you i was a flame love is a losing game five story fire as you came love is a losing game one i wish i never played oh what", target: 4, info: "V/ii (A7)" },
+        { title: "Frank Sinatra - Fly Me To The Moon", id: "ZEcqHA7dbwM", start: 7, lyrics: "fly me to the moon let me play among the stars let me see what spring is like on a-jupiter and mars in other words hold my hand in other", target: 8, info: "V/V (D7)" },
+        { title: "Otis Redding - Dock of the Bay", id: "rTVjnBo96Ug", start: 7, lyrics: "sitting in the morning sun i'll be sitting when the evening comes watching the ships roll in and then i watch 'em roll away again sitting on the dock of", target: 4, info: "V/V (B7)" },
+        { title: "Stevie Wonder - Isn't She Lovely", id: "IVvkjuEAwgU", start: 4, lyrics: "isn't she lovely isn't she wonderful isn't she precious less than one minute old i never thought through love we'd be making one as lovely as she but isn't she", target: 6, info: "V/V (F#7)" },
+        { title: "Alicia Keys - If I Ain't Got You", id: "Ju8Hr50Ckwk", start: 15, lyrics: "some people live for the fortune some people live just for the fame some people live for the power yeah some people live just to play the game some people", target: 5, info: "V/vi (B7)" },
+        { title: "Maroon 5 - She Will Be Loved", id: "nIjVuRTm-dc", start: 50, lyrics: "i don't mind spending every day out on your corner in the pouring rain look for the girl with the broken smile ask her if she wants to stay", target: 5, info: "V/vi (B7)" },
+        { title: "The Eagles - Hotel California", id: "09839DpTctU", start: 45, lyrics: "on a dark desert highway cool wind in my hair warm smell of colitas rising up through the air up ahead in the distance i saw a shimmering light my", target: 13, info: "V/vi (E7)" },
+        { title: "Coldplay - The Scientist", id: "RB-RcX5DS5A", start: 30, lyrics: "i was moving at a speed of light i was thinking too much questions of science science and progress do not speak as loud as my heart tell me you", target: 15, info: "V/V (D7)" },
+        { title: "Adele - Make You Feel My Love", id: "08HyS39vC8w", start: 17, lyrics: "when the rain is blowing in your face and the whole world is on your case i could offer you a warm embrace to make you feel my love", target: 14, info: "V/iv (D7)" },
+        { title: "John Lennon - Imagine", id: "YkgkThdzX-8", start: 12, lyrics: "imagine there's no heaven it's easy if you try no hell below us above us only sky imagine all the people living for today imagine there's no countries", target: 3, info: "V/iv (E7)" },
+        { title: "No Doubt - Don't Speak", id: "TR3Vdo5etCQ", start: 40, lyrics: "you and me we used to be together every day together always i really feel that i'm losing my best friend i can't believe this could be the end", target: 5, info: "V/ii (B7)" },
+        { title: "Elvis Presley - Can't Help Falling In Love", id: "vGJTaP6anOU", start: 11, lyrics: "wise men say only fools rush in but i can't help falling in love with you shall i stay would it be a sin if i can't help", target: 0, info: "V/vi (B7)" },
+        { title: "Bruno Mars - Just The Way You Are", id: "LjhCEhWiKXk", start: 46, lyrics: "she's so beautiful and i tell her every day i know i know when i compliment her she won't believe me and it's so it's so sad to think", target: 2, info: "V/vi (D7)" },
+        { title: "Gnarls Barkley - Crazy", id: "m7v_Eup-O9k", start: 14, lyrics: "i remember when i remember i remember when i lost my mind there was something so pleasant about that place even your emotions had an echo in so much", target: 10, info: "V/vi (E7)" },
+        { title: "The Beatles - Hey Jude", id: "A_MjCqQoLLA", start: 10, lyrics: "hey jude don't make it bad take a sad song and make it better remember to let her into your heart then you can start to make it better", target: 18, info: "V/iv (F7)" },
+        { title: "Olivia Rodrigo - vampire", id: "RlPNh_PB6No", start: 46, lyrics: "hates me for it i should have known it was strange you only come out at night i used to think i was smart but you made me look so", target: 11, info: "V/vi (B7)" },
+        { title: "Eric Clapton - Tears In Heaven", id: "JxPj3GAYYZ0", start: 14, lyrics: "would you know my name if i saw you in heaven would it be the same if i saw you in heaven i must be strong and carry on", target: 4, info: "V/vi (E7)" },
+        { title: "David Bowie - Space Oddity", id: "iYYRH4apXDo", start: 67, lyrics: "this is ground control to major tom you've really made the grade and the papers want to know whose shirts you wear now it's time to leave the capsule", target: 10, info: "V/iv (E7)" },
+        { title: "Taylor Swift - Love Story", id: "8xg3vE8Ie_E", start: 42, lyrics: "i was kneeling on the ground and i said romeo save me i've been feeling so alone i keep waiting for you but you never come is this in", target: 2, info: "V/V (B7)" },
+        { title: "Michael Jackson - Thriller", id: "sOnqjkJTMaA", start: 96, lyrics: "you try to scream but terror takes the sound before you make it you start to freeze as horror looks you right between the eyes you're paralyzed 'cause this", target: 4, info: "V/vi (B7)" },
+        { title: "The Animals - House of the Rising Sun", id: "4-43lTrJut0", start: 10, lyrics: "there is a house in new orleans they call the rising sun and it's been the ruin of many a poor boy and god i know i'm one", target: 4, info: "V/iv (C)" },
+        { title: "Fleetwood Mac - Go Your Own Way", id: "6ul-cZGQYmE", start: 40, lyrics: "you can go your own way go your own way you can call it another lonely day you can go your own way go your own way", target: 5, info: "V/vi (E7)" },
+        { title: "The Police - Roxanne", id: "3T1c7GAsRJK", start: 11, lyrics: "roxanne you don't have to put on the red light those days are over you don't have to sell your body to the night roxanne you don't have to", target: 9, info: "V/vi (B7)" },
+        { title: "John Denver - Country Roads", id: "1vrEljMfXYo", start: 27, lyrics: "almost heaven west virginia blue ridge mountains shenandoah river life is old there older than the trees younger than the mountains growing like a breeze country roads take", target: 13, info: "V/ii (E7)" },
+        { title: "ABBA - Mamma Mia", id: "unfzfe8f9NI", start: 37, lyrics: "look at me now i will never learn i don't know how but i suddenly lose my control there's a fire within my soul just one look", target: 17, info: "V/iv (F7)" },
+        { title: "Green Day - 21 Guns", id: "r00ikilDxW4", start: 42, lyrics: "do you know what's worth fighting for when it's not worth dying for does it take your breath away and you feel yourself suffocating does the pain weigh", target: 5, info: "V/vi (A7)" },
+        { title: "Bill Withers - Ain't No Sunshine", id: "x0v0Ym6V4S4", start: 2, lyrics: "ain't no sunshine when she's gone it's not warm when she's away ain't no sunshine when she's gone and she's always gone too long anytime she goes away", target: 5, info: "V/v (E7)" },
+        { title: "Norah Jones - Don't Know Why", id: "tO4dxvguQDk", start: 5, lyrics: "i waited 'til i saw the sun i don't know why i didn't come i left you by the house of fun i don't know why i didn't", target: 4, info: "V/v (B7)" },
+        { title: "The Beatles - Penny Lane", id: "S-rB0pHI9nQ", start: 13, lyrics: "in penny lane there is a barber showing photographs of every head he's had the pleasure to know and all the people that come and go stop and", target: 26, info: "V/ii (B7)" },
+        { title: "Nat King Cole - L-O-V-E", id: "JErVP6xBn84", start: 5, lyrics: "l is for the way you look at me o is for the only one i see v is very very extraordinary e is even more than anyone", target: 8, info: "V/ii (G7)" },
+        { title: "Ray Charles - Georgia On My Mind", id: "fRgWBN8yt_E", start: 15, lyrics: "georgia georgia the whole day through just an old sweet song keeps georgia on my mind i said georgia georgia a song of you comes as sweet and", target: 14, info: "V/vi (E7)" },
+        { title: "The Kinks - Sunny Afternoon", id: "TYIl6n_SRCI", start: 5, lyrics: "the taxman's taken all my money and left me in my stately home lazing on a sunny afternoon and i can't sail my yacht he's taken everything i've", target: 16, info: "V/iv (A7)" },
+        { title: "Nina Simone - My Baby Just Cares For Me", id: "eFG0guS-V7c", start: 10, lyrics: "my baby don't care for shows my baby don't care for clothes my baby just cares for me my baby don't care for furs and laces my baby", target: 5, info: "V/ii (G7)" },
+        { title: "Van Morrison - Brown Eyed Girl", id: "UfmkgQRmmeE", start: 10, lyrics: "hey where did we go days when the rains came with a hollow sound and a sticky ground and a big heart beating and you my brown eyed", target: 18, info: "V/v (A7)" },
+        { title: "Bob Dylan - Mr. Tambourine Man", id: "PyFjajk8qwA", start: 20, lyrics: "hey mr tambourine man play a song for me i'm not sleepy and there is no place i'm going to hey mr tambourine man play a song for", target: 3, info: "V/iv (D7)" },
+        { title: "Simon & Garfunkel - Mrs. Robinson", id: "9C1BCAgu2I8", start: 15, lyrics: "and here's to you mrs robinson jesus loves you more than you will know woah woah woah god bless you please mrs robinson heaven holds a place for", target: 8, info: "V/vi (E7)" },
+        { title: "Whitney Houston - I Will Always Love You", id: "3JWTaaS7LdU", start: 40, lyrics: "bittersweet memories that is all i'm taking with me so goodbye please don't cry we both know i'm not what you you need and i will always love", target: 20, info: "V/ii (G7)" },
+        { title: "Amy Winehouse - Rehab", id: "KUmZp8pR1uc", start: 5, lyrics: "they tried to make me go to rehab i said no no no yes i've been black but when i come back you'll know know know i ain't", target: 4, info: "V/v (E7)" },
+        { title: "The Jackson 5 - I Want You Back", id: "DGDyPb6on2E", start: 15, lyrics: "when i had you to myself i didn't want you around those pretty faces always made you stand out in a crowd but someone picked you from the", target: 22, info: "V/ii (G7)" },
+        { title: "George Michael - Faith", id: "6Cs3Pvmmv0E", start: 35, lyrics: "well i guess it would be nice if i could touch your body i know not everybody has got a body like you but i've got to think", target: 2, info: "V/ii (A7)" },
+        { title: "Dolly Parton - Jolene", id: "L0eePaH_7V4", start: 10, lyrics: "jolene jolene jolene jolene i'm begging of you please don't take my man jolene jolene jolene jolene please don't take him just because you can your beauty", target: 9, info: "V/iv (C7)" },
+        { title: "Carole King - You've Got A Friend", id: "0A45pReXzS0", start: 10, lyrics: "when you're down and troubled and you need some loving care and nothing nothing is going right close your eyes and think of me and soon i will", target: 4, info: "V/vi (E7)" },
+        { title: "Bee Gees - Stayin' Alive", id: "I_izvAbhExY", start: 5, lyrics: "well you can tell by the way i use my walk i'm a woman's man no time to talk loud music and women warm i've been kicked around since i", target: 8, info: "ii7 (G7) op 'use'!" },
+        { title: "[MOEILIJK] Joni Mitchell - A Case Of You", id: "qAZp5JfDmz4", start: 28, lyrics: "i am a lonely painter i live in a box of paints i'm frightened by the devil and i'm drawn to those ones that ain't afraid i remember that", target: 12, info: "V/IV (G7) op 'drawn'" },
+        { title: "[MOEILIJK] Sufjan Stevens - Mystery of Love", id: "4WTt69YO2VI", start: 13, lyrics: "the first time that you touched me oh will wonders ever cease blessed be the mystery of love in a manner of speaking i'm moved by the way you describe", target: 8, info: "V/vi op 'blessed'" },
+        { title: "[MOEILIJK] Nick Drake - River Man", id: "idcaRTg4-fM", start: 8, lyrics: "betty came by on a friday night and said that she would stay she thought she'd see if he could be the man to take her away into the", target: 6, info: "V/V (E7) op 'stay'" },
+        { title: "[MOEILIJK] Radiohead - Exit Music", id: "50rlHVe6g9Q", start: 22, lyrics: "wake from your sleep the drying of your tears today we escape we escape pack and shall before your father hears us before all hell breaks loose and", target: 10, info: "V/IV (G7) op 'escape'" },
+        { title: "[MOEILIJK] Chet Baker - My Funny Valentine", id: "QuMzUXPEPRM", start: 8, lyrics: "my funny valentine sweet comic valentine you make me smile with my heart your looks are laughable unphotographable yet you are my favorite work of art is your figure", target: 2, info: "V/ii op 'valentine'" },
+        { title: "[MOEILIJK] Elliott Smith - Between the Bars", id: "n5g-91mwiNs", start: 5, lyrics: "drink up baby stay up all night with the things you could do you won't but you might the potential you'll be that you'll never see the promises you'll", target: 13, info: "V/vi op 'potential'" },
+        { title: "[MOEILIJK] Bill Evans - Waltz for Debby", id: "wCINvavqFXk", start: 15, lyrics: "in her own gentle way she tells me she loves me and she waits for me with a smile she is my favorite person in the world and i", target: 10, info: "V/ii op 'smile'" },
+        { title: "[MOEILIJK] James Blake - Retrograde", id: "XClvMMxBg1k", start: 60, lyrics: "suddenly i'm hit rip up the bones from under your feet show me where you want to go i'm the one who knows you best and i'm the", target: 2, info: "V/vi op 'hit'" },
+        { title: "[MOEILIJK] Jeff Buckley - Hallelujah", id: "y8AWFf7EAc4", start: 45, lyrics: "well i heard there was a secret chord that david played and it pleased the lord but you don't really care for music do you it goes like this", target: 11, info: "V/vi (E7) op 'pleased'" },
+        { title: "[MOEILIJK] Lianne La Havas - Bittersweet", id: "_YOvQNgpfXY", start: 15, lyrics: "summer sunshine luck is on my side but i'm still feeling low down inside i need to find a way to make it through the night and find", target: 12, info: "V/ii op 'low'" },
+        { title: "[MOEILIJK] Frank Ocean - Pink + White", id: "uzS3WG6qnQY", start: 5, lyrics: "smile on your face that's the way it is you're showing me everything you know i'm thinking about the way it was when we were young and free", target: 8, info: "V/V op 'everything'" },
+        { title: "[MOEILIJK] Phoebe Bridgers - Motion Sickness", id: "9sfYPolGCy8", start: 20, lyrics: "i have emotional motion sickness somebody roll the windows down i can't remember how it got started but i can tell you exactly how it's gonna end for", target: 12, info: "V/vi op 'started'" },
+        { title: "[MOEILIJK] Mac Miller - What's the Use", id: "Hwa8fI-8p_8", start: 10, lyrics: "you can love it you can leave it they say you're nothing without it don't let 'em tell you what you need i'm just trying to be free", target: 10, info: "V/V op 'without'" },
+        { title: "[MOEILIJK] Erykah Badu - On & On", id: "yXfH_mInVjI", start: 5, lyrics: "on and on and on and on my world goes round like a cyclone i keep on moving till the dawn of the day when the sun comes", target: 14, info: "V/ii op 'dawn'" },
+        { title: "[MOEILIJK] Cat Stevens - Father and Son", id: "JCQUV4lPsuA", start: 15, lyrics: "it's not time to make a change just relax take it easy you're still young that's your fault there's so much you have to know find a girl", target: 14, info: "V/V op 'know'" },
+        { title: "[MOEILIJK] Regina Spektor - Samson", id: "SBTnP1v_p3w", start: 20, lyrics: "samson went to bed with his head piled high with pillows and he cut his hair and he didn't tell a soul and i was standing there with", target: 4, info: "V/vi op 'bed'" },
+        { title: "[MOEILIJK] Jose Gonzalez - Heartbeats", id: "s4_Xyb-fW_A", start: 10, lyrics: "one night to be confused one night to speed up truths we had a promise made four hands and many nights and a bit of hope in the", target: 15, info: "V/IV op 'made'" },
+        { title: "[MOEILIJK] Leonard Cohen - Suzanne", id: "svitEEpI07E", start: 10, lyrics: "suzanne takes you down to her place near the river you can hear the boats go by you can spend the night beside her and you know that", target: 5, info: "V/ii op 'place'" },
+        { title: "[MOEILIJK] Iron & Wine - Flightless Bird", id: "unVEdS_D708", start: 15, lyrics: "i was a quick wet boy diving too deep for coins all of your street light eyes wide on my plastic toys then the cops closed the fair", target: 12, info: "V/vi op 'wide'" },
+        { title: "[MOEILIJK] Mitski - First Love / Late Spring", id: "1vY_mCj-6nU", start: 30, lyrics: "the black hole of the window where you sleep the light of the moon on the floor i'm waiting for the sound of your voice to say my", target: 12, info: "V/IV op 'sound'" },
+        { title: "[MOEILIJK] Sufjan Stevens - Casimir Pulaski Day", id: "9EzeW5KoPUI", start: 20, lyrics: "goldenrod and the 4h stone the birds are flying in the south in the kitchen where the light is low i'm looking for the things you said", target: 8, info: "V/V op 'flying'" },
+        { title: "[MOEILIJK] Mazzy Star - Fade Into You", id: "ImKY6TZEyrI", start: 15, lyrics: "i want to hold the hand inside you i want to take a breath that's true i look at you and i see nothing i look at you", target: 10, info: "V/IV op 'breath'" },
+        { title: "[MOEILIJK] Ben Howard - Old Pine", id: "x8ccfCHXzX0", start: 40, lyrics: "hot sand on toes cold tide no clothes in the summer and we were only kids then i remember the smell of the pine trees in the air", target: 12, info: "V/vi op 'kids'" },
+        { title: "[MOEILIJK] Nick Cave - Into My Arms", id: "LnHoqHscTKE", start: 10, lyrics: "i don't believe in an interventionist god but i know darling that you do but if i did i would kneel down and ask him not to", target: 6, info: "V/V op 'god'" },
+        { title: "[MOEILIJK] Lorde - Royals", id: "nlcIKh6sOqc", start: 20, lyrics: "but every song's like gold teeth grey goose trippin' in the bathroom blood stains ball gowns trashin' the hotel room we don't care we're driving cadillacs in our", target: 14, info: "V/IV op 'trashin'" },
+        { title: "[MOEILIJK] Tom Misch - Movie", id: "M0O7l_fTIDc", start: 15, lyrics: "remember when we used to watch the movies at your place and i would fall asleep on your chest and you would wake me up with a", target: 5, info: "V/ii op 'watch'" },
+        { title: "[MOEILIJK] Corinne Bailey Rae - Put Your Records On", id: "rjOhWHnr_Y", start: 35, lyrics: "maybe sometimes we feel afraid but it's alright the more things seem to change the more they stay the same oh don't you hesitate girl put your", target: 6, info: "V/V op 'alright'" },
+        { title: "[MOEILIJK] Daniel Caesar - Best Part", id: "uQFVqltOXRg", start: 10, lyrics: "you're the coffee that i need in the morning you're my sunshine in the rain when it's pouring won't you give me everything i need and i will", target: 14, info: "V/vi op 'pouring'" },
+        { title: "[MOEILIJK] Jack Johnson - Better Together", id: "u57d4_Edj2M", start: 15, lyrics: "there's no combination of words i could say but i will still tell you one thing we're better together and i'm sure that you'll agree that it's", target: 10, info: "V/V op 'thing'" },
+        { title: "[MOEILIJK] Tracy Chapman - Fast Car", id: "DHEOF_rcND8", start: 15, lyrics: "you got a fast car i want a ticket to anywhere maybe we make a deal maybe together we can get somewhere any place is better than here", target: 12, info: "V/IV op 'deal'" },
+        { title: "[MOEILIJK] Bon Iver - Skinny Love", id: "ssdgFoHLwnk", start: 20, lyrics: "come on skinny love just last the year pour a little salt we were never here my my my my my my staring at the sink of", target: 12, info: "V/vi op 'salt'" },
+        { title: "[MOEILIJK] Damien Rice - The Blower's Daughter", id: "5YXVMCHG-Nk", start: 10, lyrics: "and so it is just like you said it should be we're both alone and i can't take my eyes off you i can't take my eyes", target: 10, info: "V/V op 'should'" },
+        { title: "[MOEILIJK] Birdy - Skinny Love", id: "aNzCDt26_fA", start: 20, lyrics: "come on skinny love just last the year pour a little salt we were never here my my my my my my staring at the sink of", target: 12, info: "V/vi op 'salt'" },
+        { title: "[MOEILIJK] Coldplay - Fix You", id: "k4V3Mo61fJM", start: 25, lyrics: "when you try your best but you don't succeed when you get what you want but not what you need when you feel so tired but you", target: 6, info: "V/vi op 'best'" },
+        { title: "[MOEILIJK] John Mayer - Stop This Train", id: "mS2o4q7v9Sg", start: 40, lyrics: "don't know how else to say it i don't want to see my parents go i'm afraid that i'll be next and i'll be lonely and i", target: 12, info: "V/ii op 'see'" },
+        { title: "[MOEILIJK] Ed Sheeran - Thinking Out Loud", id: "lp-EO5I6OHQ", start: 30, lyrics: "when my hair's all gone and my memory fades and the crowds don't remember my name when my hands don't play the strings the same way i", target: 10, info: "V/vi op 'fades'" },
+        { title: "[MOEILIJK] Sam Smith - Stay With Me", id: "pB-5XG-DbAA", start: 45, lyrics: "guess it's true i'm not good at a one night stand but i still need love cause i'm just a man these nights never seem to", target: 6, info: "V/vi op 'night'" },
+        { title: "[MOEILIJK] Adele - Someone Like You", id: "hLQl3WQQoQ0", start: 25, lyrics: "i heard that you're settled down that you found a girl and you're married now i heard that your dreams came true guess she gave you things", target: 14, info: "V/vi op 'now'" },
+        { title: "[MOEILIJK] Hozier - Take Me to Church", id: "PVjiKRfKpPI", start: 35, lyrics: "my lover's got humor she's the giggle at a funeral knows everybody's disapproval i should've worshipped her sooner if the heavens ever did speak she's the", target: 12, info: "V/vi op 'disapproval'" },
+        { title: "[MOEILIJK] Billie Eilish - Ocean Eyes", id: "viimfQi_pUw", start: 30, lyrics: "i've been watching you for some time can't stop staring at those ocean eyes burning cities and napalm skies fifteen flares inside those ocean eyes your", target: 8, info: "V/V op 'time'" },
+        { title: "[MOEILIJK] Lana Del Rey - Video Games", id: "cE6wxDqdOV0", start: 45, lyrics: "swinging in the backyard pull up in your fast car whistling my name open up a beer and you say get over here and play a", target: 10, info: "V/V op 'fast'" },
+        { title: "[MOEILIJK] Lord Huron - The Night We Met", id: "KtlgYxa6BMU", start: 40, lyrics: "i am not the only traveler who has not repaid his debt i've been searching for a trail to follow again take me back to the", target: 12, info: "V/vi op 'debt'" },
+        { title: "[MOEILIJK] George Ezra - Budapest", id: "VHrLPs3_1Fs", start: 10, lyrics: "my house in budapest my hidden treasure chest golden grand piano my beautiful castillo you you i'd leave it all for you you i'd leave it", target: 10, info: "V/V op 'castillo'" },
+        { title: "[MOEILIJK] Mumford & Sons - Little Lion Man", id: "X7bHe--WsfU", start: 35, lyrics: "weep for yourself my help you'll never need it you messed it up slowly this time you gave your heart in a cell but you won't", target: 8, info: "V/vi op 'need'" },
+        { title: "[MOEILIJK] Vance Joy - Riptide", id: "uJ_1HMAGb4k", start: 10, lyrics: "i was scared of dentists and the dark i was scared of pretty girls and starting conversations oh all my friends are turning green you're the", target: 12, info: "V/V op 'starting'" },
+        { title: "[MOEILIJK] The Lumineers - Ho Hey", id: "zvCBSSwgtg4", start: 15, lyrics: "i've been trying to do it right i've been living a lonely life i've been sleeping here instead i've been sleeping in my bed sleeping in", target: 12, info: "V/V op 'living'" },
+        { title: "[MOEILIJK] Passenger - Let Her Go", id: "RBumgq5yVrA", start: 40, lyrics: "staring at the bottom of your glass hoping one day you will make a dream last but dreams come slow and they go so fast you", target: 12, info: "V/vi op 'day'" },
+        { title: "[MOEILIJK] Shawn Mendes - Stitches", id: "VbfpWjhewz8", start: 30, lyrics: "i thought that i'd been hurt before but no one ever left me quite this sore your words cut deeper than a knife now i need", target: 10, info: "V/vi op 'left'" },
+        { title: "[MOEILIJK] James Bay - Let It Go", id: "GsPq9mzFNGY", start: 45, lyrics: "from the edge of the world to the end of the night let it go let it go i'm so tired of the fight let it", target: 6, info: "V/V op 'world'" }
+    ];
+
+    let player, currentSong = null, hasGuessed = false;
+    const selector = document.getElementById('songSelector');
+    songs.forEach((song, index) => {
+        let opt = document.createElement('option');
+        opt.value = index; 
+        opt.innerHTML = (index + 1) + ". " + song.title;
+        selector.appendChild(opt);
+    });
+
+    function loadSong() {
+        const val = selector.value;
+        if (val === "") return;
+        currentSong = songs[val]; 
+        hasGuessed = false;
+        document.getElementById('game-controls').style.display = 'block';
+        document.getElementById('status').innerText = "";
+        const box = document.getElementById('lyrics-box'); 
+        box.innerHTML = "";
+        currentSong.lyrics.split(" ").forEach((word, i) => {
+            let span = document.createElement('span'); 
+            span.className = "word";
+            span.innerText = word; 
+            span.onclick = () => check(span, i);
+            box.appendChild(span);
+        });
+        if (player) {
+            player.loadVideoById(currentSong.id);
+            player.pauseVideo();
+        }
+    }
+
+    function onYouTubeIframeAPIReady() { 
+        player = new YT.Player('player', { 
+            height: '360', 
+            width: '640', 
+            playerVars: { 'modestbranding': 1, 'autoplay': 0 } 
+        }); 
+    }
+
+    function playAtFragment() { 
+        if (currentSong) {
+            player.seekTo(currentSong.start); 
+            player.playVideo(); 
+        }
+    }
+
+    function check(el, idx) {
+        if (hasGuessed) return;
+        if (idx === currentSong.target) {
+            hasGuessed = true; 
+            el.className = "word correct"; 
+            streak++;
+            if (streak > bestStreak) { 
+                bestStreak = streak; 
+                localStorage.setItem('bestStreak100', bestStreak); 
+                document.getElementById('best-streak').innerText = bestStreak; 
+            }
+            document.getElementById('current-streak').innerText = streak;
+            document.getElementById('status').innerText = "🎯 Correct! Harmonie: " + currentSong.info;
+            document.getElementById('status').style.color = "var(--success)";
+        } else {
+            el.className = "word wrong"; 
+            streak = 0; 
+            document.getElementById('current-streak').innerText = streak;
+            document.getElementById('status').innerText = "Helaas! Luister nog eens goed naar de baslijn.";
+            document.getElementById('status').style.color = "var(--error)";
+            setTimeout(() => { if(!hasGuessed) el.className = "word"; }, 800);
+        }
+    }
+    
+    var tag = document.createElement('script'); 
+    tag.src = "https://www.youtube.com/iframe_api"; 
+    document.head.appendChild(tag);
+</script>
+</body>
+</html>
